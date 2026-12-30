@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>АПК Лайф Музыка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#17212b);--fg:var(--tg-theme-text-color,#fff);--hint:var(--tg-theme-hint-color,#8b9daf);--btn:var(--tg-theme-button-color,#4ea4f5);--sec:var(--tg-theme-secondary-bg-color,#232e3c)}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:84px}
+header{padding:10px 12px 4px;position:sticky;top:0;background:var(--bg);z-index:5}
+input{width:100%;padding:11px 14px;border-radius:12px;border:none;background:var(--sec);color:var(--fg);font-size:16px;outline:none}
+.tabs{display:flex;gap:8px;padding:8px 12px 4px}
+.tab{padding:6px 14px;border-radius:16px;background:var(--sec);font-size:14px;cursor:pointer}
+.tab.on{background:var(--btn);color:#fff}
+h3{margin:14px 12px 6px;font-size:13px;color:var(--hint);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer}
+.row:active{background:var(--sec)}
+.art{width:44px;height:40px;border-radius:8px;object-fit:cover;background:var(--sec);flex:none}
+.t{flex:1;min-width:0}.t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.t span{display:block;color:var(--hint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play{width:38px;height:38px;border-radius:50%;border:none;background:var(--btn);color:#fff;font-size:15px;flex:none}
+.add{width:34px;height:34px;border-radius:50%;border:1px solid var(--hint);background:none;color:var(--fg);font-size:16px;flex:none}
+.add.in{background:var(--btn);border-color:var(--btn);color:#fff}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--sec);padding:8px 12px;display:none;align-items:center;gap:10px;border-top:1px solid rgba(128,128,128,.2)}
+#bar img{width:40px;height:40px;border-radius:6px;object-fit:cover}
+#bar .t b{font-size:14px}
+#back{color:var(--btn);font-size:15px;padding:8px 12px;cursor:pointer;display:none}
+.msg{padding:20px 12px;color:var(--hint);text-align:center}
+.bigbtn{margin:10px 12px;padding:10px;border-radius:12px;background:var(--btn);color:#fff;text-align:center;font-weight:600;cursor:pointer}
+</style></head><body>
+<header><input id="q" placeholder="Исполнитель или трек…" autocomplete="off"></header>
+<div class="tabs"><div class="tab on" id="tabSearch">Поиск</div><div class="tab" id="tabList">Плейлист <span id="pcount">(0)</span></div></div>
+<div id="back">← Назад</div>
+<div id="out"></div>
+<div id="bar"><img id="bi"><div class="t"><b id="bt"></b><span id="bs"></span></div><button class="play" id="bn">⏭</button><button class="play" id="bp">⏸</button></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+const $=id=>document.getElementById(id),out=$('out'),audio=new Audio();
+window._tracks={};
+let queue=[],qi=-1,view='search';
+let pl=[];try{pl=JSON.parse(localStorage.getItem('apl_playlist')||'[]')}catch(e){pl=[]}
+function savePL(){try{localStorage.setItem('apl_playlist',JSON.stringify(pl))}catch(e){};$('pcount').textContent='('+pl.length+')'}
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function api(p){return new Promise((res,rej)=>{const n='cb'+Math.random().toString(36).slice(2);const s=document.createElement('script');let done=false;const fin=ok=>{if(done)return;done=true;clearTimeout(tm);try{delete window[n]}catch(e){};s.remove();ok?res(window[n+'_v']):rej(new Error('net'))};window[n]=d=>{window[n+'_v']=d;fin(true)};s.onerror=()=>fin(false);const tm=setTimeout(()=>fin(false),9000);s.src='https://api.deezer.com/'+p+(p.indexOf('?')>=0?'&':'?')+'output=jsonp&callback='+n;document.head.appendChild(s);});}
+function fmt(s){s=s|0;return (s/60|0)+':'+String(s%60).padStart(2,'0')}
+function norm(t){return {id:t.id,title:t.title,artist:(t.artist&&t.artist.name)||'',duration:t.duration||0,preview:t.preview||'',cover:(t.album&&t.album.cover_small)||''}}
+function inPL(id){return pl.some(x=>x.id==id)}
+function addPL(t){if(inPL(t.id))return;pl.push(norm(t));savePL()}
+function delPL(id){pl=pl.filter(x=>x.id!=id);savePL()}
+function trackRow(t,plMode){const n=norm(t);window._tracks[n.id]=n;const inn=inPL(n.id);
+ return '<div class="row" data-id="'+n.id+'"><img class="art" src="'+(n.cover||'')+'"><div class="t"><b>'+esc(n.title)+'</b><span>'+esc(n.artist)+' · '+fmt(n.duration)+'</span></div>'+(plMode?'<button class="add" data-del="'+n.id+'">✕</button>':'<button class="add'+(inn?' in':'')+'" data-add="'+n.id+'">'+(inn?'✓':'+')+'</button>')+'<button class="play" data-play="'+n.id+'">▶</button></div>'}
+let curList=[];
+function renderTracks(list,title,plMode){curList=list.map(norm);let h='<h3>'+title+'</h3>';list.forEach(t=>{h+=trackRow(t,plMode)});return h}
+function renderArtists(list,title){let h='<h3>'+title+'</h3>';list.forEach(a=>{h+='<div class="row" data-artist="'+a.id+'"><img class="art" src="'+(a.picture_small||'')+'"><div class="t"><b>'+esc(a.name)+'</b></div><button class="play">♪</button></div>'});return h}
+function translit(input){const m={'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'};return (input||'').split('').map(ch=>{const l=ch.toLowerCase();if(l in m){const r=m[l];return ch===l?r:r.charAt(0).toUpperCase()+r.slice(1)}return ch}).join('');}
+async function search(q){q=q.trim();if(!q)return;view='search';$('back').style.display='none';out.innerHTML='<div class="msg">Ищем…</div>';
+ const qs=[q];const tq=translit(q);if(tq.replace(/\s+/g,'').toLowerCase()!==q.replace(/\s+/g,'').toLowerCase())qs.push(tq);
+ try{
+  const results=await Promise.all(qs.map(qq=>Promise.all([api('search/track?limit=15&q='+encodeURIComponent(qq)),api('search/artist?limit=8&q='+encodeURIComponent(qq))])));
+  const tracks=[],artists=[],seenT={},seenA={};
+  results.forEach(r=>{const tr=r[0],ar=r[1];(ar.data||[]).forEach(a=>{if(!seenA[a.id]){seenA[a.id]=1;artists.push(a)}});(tr.data||[]).forEach(t=>{if(!seenT[t.id]){seenT[t.id]=1;tracks.push(t)}})});
+  let h='';if(artists.length)h+=renderArtists(artists.slice(0,8),'Исполнители');if(tracks.length)h+=renderTracks(tracks.slice(0,15),'Треки');
+  if(qs.length>1)h+='<div class="msg" style="padding:8px 12px">…и по латинице: «'+esc(tq)+'»</div>';
+  if(!h)h='<div class="msg">Ничего не найдено 😔</div>';out.innerHTML=h;
+ }catch(e){console.log('SEARCHERR '+e);out.innerHTML='<div class="msg">Не удалось загрузить 😔<br><span id="retry" style="color:var(--btn);cursor:pointer">Повторить</span></div>'}}
+async function openArtist(id){view='artist';out.innerHTML='<div class="msg">Загружаем…</div>';const [a,top,rel]=await Promise.all([api('artist/'+id),api('artist/'+id+'/top?limit=15'),api('artist/'+id+'/related?limit=12')]);let h=renderTracks(top.data||[],'Топ треки · '+esc(a.name));if(rel.data&&rel.data.length)h+=renderArtists(rel.data,'Похожие исполнители');out.innerHTML=h;$('back').style.display='block';}
+function renderPL(){view='playlist';$('back').style.display='none';if(!pl.length){out.innerHTML='<div class="msg">Плейлист пуст.<br>Добавляй треки кнопкой ＋ в поиске.</div>';return}
+ let h='<div class="bigbtn" id="playAll">▶ Играть плейлист</div>';h+='<h3>Плейлист ('+pl.length+')</h3>';pl.forEach(t=>{h+=trackRow(t,true)});out.innerHTML=h;}
+function nextTrack(){if(queue.length&&qi>=0&&qi<queue.length-1){qi++;const t=queue[qi];window._tracks[t.id]=t;playTrack(t.id,true)}else{$('bp').textContent='▶'}}
+function playTrack(id,fromQueue){const t=window._tracks[id];if(!t||!t.preview)return;if(!fromQueue){let arr=(view=='playlist')?pl:curList;let p=arr.findIndex(x=>x.id==id);if(p<0){arr=pl;p=arr.findIndex(x=>x.id==id)}if(p>=0){queue=arr.slice();qi=p}else{queue=[];qi=-1}}audio.src=t.preview;audio.play();$('bar').style.display='flex';$('bt').textContent=t.title;$('bs').textContent=t.artist;$('bi').src=t.cover||'';$('bp').textContent='⏸';}
+audio.onended=nextTrack;
+$('bn').onclick=()=>nextTrack();
+out.addEventListener('click',e=>{if(e.target.id==='retry'){search($('q').value);return}
+ const a=e.target.closest('[data-add]');if(a){e.stopPropagation();const t=window._tracks[a.dataset.add];if(t){addPL(t);a.classList.add('in');a.textContent='✓'};return}
+ const d=e.target.closest('[data-del]');if(d){e.stopPropagation();delPL(d.dataset.del);renderPL();return}
+ if(e.target.closest('#playAll')){if(pl.length){queue=pl.slice();qi=0;const t=queue[0];window._tracks[t.id]=t;playTrack(t.id,true)}return}
+ const p=e.target.closest('[data-play]');if(p){e.stopPropagation();playTrack(p.dataset.play);return}
+ const r=e.target.closest('.row');if(!r)return;if(r.dataset.artist)openArtist(r.dataset.artist);else if(r.dataset.id)playTrack(r.dataset.id);});
+$('bp').onclick=()=>{if(audio.paused){audio.play();$('bp').textContent='⏸'}else{audio.pause();$('bp').textContent='▶'}};
+$('back').onclick=()=>{view='search';$('back').style.display='none';search($('q').value)};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('q').value)});
+$('q').addEventListener('input',()=>{clearTimeout(window._tm);window._tm=setTimeout(()=>{if($('q').value.trim().length>2)search($('q').value)},600)});
+$('tabSearch').onclick=()=>{$('tabSearch').classList.add('on');$('tabList').classList.remove('on');view='search';if($('q').value.trim())search($('q').value);else{out.innerHTML='<div class="msg">Введите исполнителя или название трека</div>';$('back').style.display='none'}};
+$('tabList').onclick=()=>{$('tabList').classList.add('on');$('tabSearch').classList.remove('on');renderPL()};
+savePL();out.innerHTML='<div class="msg">Введите исполнителя или название трека<br><small>＋ — в плейлист, ▶ — играть, ⏭ — следующий</small></div>';
+try{if(location.hash.indexOf('#q=')==0){const v=decodeURIComponent(location.hash.slice(3));$('q').value=v;search(v)}}catch(e){}
+</script></body></html>
