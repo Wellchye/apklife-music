@@ -1,0 +1,3 @@
+<html><body><div id="r">pending</div><script>
+fetch('http://127.0.0.1:8898/health').then(r=>r.text()).then(t=>{document.getElementById('r').textContent='FETCH OK '+t}).catch(e=>{document.getElementById('r').textContent='FETCH FAIL '+e});
+</script></body></html>
