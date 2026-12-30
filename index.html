@@ -32,7 +32,7 @@ h3{margin:14px 12px 6px;font-size:13px;color:var(--hint);font-weight:600;text-tr
 <div class="tabs"><div class="tab on" id="tabSearch">Поиск</div><div class="tab" id="tabList">Плейлист <span id="pcount">(0)</span></div></div>
 <div id="back">← Назад</div>
 <div id="out"></div>
-<div id="bar"><img id="bi"><div class="t"><b id="bt"></b><span id="bs"></span></div><button class="play" id="bp">⏸</button></div>
+<div id="bar"><img id="bi"><div class="t"><b id="bt"></b><span id="bs"></span></div><button class="play" id="bn">⏭</button><button class="play" id="bp">⏸</button></div>
 <script>
 const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
 const $=id=>document.getElementById(id),out=$('out'),audio=new Audio();
@@ -49,14 +49,17 @@ function addPL(t){if(inPL(t.id))return;pl.push(norm(t));savePL()}
 function delPL(id){pl=pl.filter(x=>x.id!=id);savePL()}
 function trackRow(t,plMode){window._tracks[t.id]=norm(t);const inn=inPL(t.id);
  return '<div class="row" data-id="'+t.id+'"><img class="art" src="'+(t.cover||'')+'"><div class="t"><b>'+esc(t.title)+'</b><span>'+esc(t.artist)+' · '+fmt(t.duration)+'</span></div>'+(plMode?'<button class="add" data-del="'+t.id+'">✕</button>':'<button class="add'+(inn?' in':'')+'" data-add="'+t.id+'">'+(inn?'✓':'+')+'</button>')+'<button class="play" data-play="'+t.id+'">▶</button></div>'}
-function renderTracks(list,title,plMode){let h='<h3>'+title+'</h3>';list.forEach(t=>{h+=trackRow(t,plMode)});return h}
+let curList=[];
+function renderTracks(list,title,plMode){curList=list.map(norm);let h='<h3>'+title+'</h3>';list.forEach(t=>{h+=trackRow(t,plMode)});return h}
 function renderArtists(list,title){let h='<h3>'+title+'</h3>';list.forEach(a=>{h+='<div class="row" data-artist="'+a.id+'"><img class="art" src="'+(a.picture_small||'')+'"><div class="t"><b>'+esc(a.name)+'</b></div><button class="play">♪</button></div>'});return h}
 async function search(q){q=q.trim();if(!q)return;view='search';$('back').style.display='none';out.innerHTML='<div class="msg">Ищем…</div>';const [tr,ar]=await Promise.all([api('search/track?limit=15&q='+encodeURIComponent(q)),api('search/artist?limit=8&q='+encodeURIComponent(q))]);let h='';if(ar.data&&ar.data.length)h+=renderArtists(ar.data,'Исполнители');if(tr.data&&tr.data.length)h+=renderTracks(tr.data,'Треки');if(!h)h='<div class="msg">Ничего не найдено 😔</div>';out.innerHTML=h;}
 async function openArtist(id){view='artist';out.innerHTML='<div class="msg">Загружаем…</div>';const [a,top,rel]=await Promise.all([api('artist/'+id),api('artist/'+id+'/top?limit=15'),api('artist/'+id+'/related?limit=12')]);let h=renderTracks(top.data||[],'Топ треки · '+esc(a.name));if(rel.data&&rel.data.length)h+=renderArtists(rel.data,'Похожие исполнители');out.innerHTML=h;$('back').style.display='block';}
 function renderPL(){view='playlist';$('back').style.display='none';if(!pl.length){out.innerHTML='<div class="msg">Плейлист пуст.<br>Добавляй треки кнопкой ＋ в поиске.</div>';return}
  let h='<div class="bigbtn" id="playAll">▶ Играть плейлист</div>';h+='<h3>Плейлист ('+pl.length+')</h3>';pl.forEach(t=>{h+=trackRow(t,true)});out.innerHTML=h;}
-function playTrack(id,fromQueue){const t=window._tracks[id];if(!t||!t.preview)return;if(!fromQueue){const p=pl.findIndex(x=>x.id==id);if(view=='playlist'&&p>=0){queue=pl.slice();qi=p}else{queue=[];qi=-1}}audio.src=t.preview;audio.play();$('bar').style.display='flex';$('bt').textContent=t.title;$('bs').textContent=t.artist;$('bi').src=t.cover||'';$('bp').textContent='⏸';}
-audio.onended=()=>{if(queue.length&&qi>=0&&qi<queue.length-1){qi++;const t=queue[qi];window._tracks[t.id]=t;playTrack(t.id,true)}else{$('bp').textContent='▶'}};
+function nextTrack(){if(queue.length&&qi>=0&&qi<queue.length-1){qi++;const t=queue[qi];window._tracks[t.id]=t;playTrack(t.id,true)}else{$('bp').textContent='▶'}}
+function playTrack(id,fromQueue){const t=window._tracks[id];if(!t||!t.preview)return;if(!fromQueue){let arr=(view=='playlist')?pl:curList;let p=arr.findIndex(x=>x.id==id);if(p<0){arr=pl;p=arr.findIndex(x=>x.id==id)}if(p>=0){queue=arr.slice();qi=p}else{queue=[];qi=-1}}audio.src=t.preview;audio.play();$('bar').style.display='flex';$('bt').textContent=t.title;$('bs').textContent=t.artist;$('bi').src=t.cover||'';$('bp').textContent='⏸';}
+audio.onended=nextTrack;
+$('bn').onclick=()=>nextTrack();
 out.addEventListener('click',e=>{const a=e.target.closest('[data-add]');if(a){e.stopPropagation();const t=window._tracks[a.dataset.add];if(t){addPL(t);a.classList.add('in');a.textContent='✓'};return}
  const d=e.target.closest('[data-del]');if(d){e.stopPropagation();delPL(d.dataset.del);renderPL();return}
  if(e.target.closest('#playAll')){if(pl.length){queue=pl.slice();qi=0;const t=queue[0];window._tracks[t.id]=t;playTrack(t.id,true)}return}
@@ -68,5 +71,5 @@ $('q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('q').value)});
 $('q').addEventListener('input',()=>{clearTimeout(window._tm);window._tm=setTimeout(()=>{if($('q').value.trim().length>2)search($('q').value)},600)});
 $('tabSearch').onclick=()=>{$('tabSearch').classList.add('on');$('tabList').classList.remove('on');view='search';if($('q').value.trim())search($('q').value);else{out.innerHTML='<div class="msg">Введите исполнителя или название трека</div>';$('back').style.display='none'}};
 $('tabList').onclick=()=>{$('tabList').classList.add('on');$('tabSearch').classList.remove('on');renderPL()};
-savePL();out.innerHTML='<div class="msg">Введите исполнителя или название трека</div>';
+savePL();out.innerHTML='<div class="msg">Введите исполнителя или название трека<br><small>＋ — в плейлист, ▶ — играть, ⏭ — следующий</small></div>';
 </script></body></html>
