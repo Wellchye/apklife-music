@@ -73,4 +73,5 @@ $('q').addEventListener('input',()=>{clearTimeout(window._tm);window._tm=setTime
 $('tabSearch').onclick=()=>{$('tabSearch').classList.add('on');$('tabList').classList.remove('on');view='search';if($('q').value.trim())search($('q').value);else{out.innerHTML='<div class="msg">Введите исполнителя или название трека</div>';$('back').style.display='none'}};
 $('tabList').onclick=()=>{$('tabList').classList.add('on');$('tabSearch').classList.remove('on');renderPL()};
 savePL();out.innerHTML='<div class="msg">Введите исполнителя или название трека<br><small>＋ — в плейлист, ▶ — играть, ⏭ — следующий</small></div>';
+try{if(location.hash.indexOf('#q=')==0){const v=decodeURIComponent(location.hash.slice(3));$('q').value=v;search(v)}}catch(e){}
 </script></body></html>
