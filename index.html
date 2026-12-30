@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>АПК Лайф Музыка</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#17212b);--fg:var(--tg-theme-text-color,#fff);--hint:var(--tg-theme-hint-color,#8b9daf);--btn:var(--tg-theme-button-color,#4ea4f5);--sec:var(--tg-theme-secondary-bg-color,#232e3c)}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:84px}
+header{padding:12px;position:sticky;top:0;background:var(--bg);z-index:5}
+input{width:100%;padding:12px 14px;border-radius:12px;border:none;background:var(--sec);color:var(--fg);font-size:16px;outline:none}
+h3{margin:14px 12px 6px;font-size:13px;color:var(--hint);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer}
+.row:active{background:var(--sec)}
+.art{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--sec);flex:none}
+.t{flex:1;min-width:0}.t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.t span{display:block;color:var(--hint);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play{width:40px;height:40px;border-radius:50%;border:none;background:var(--btn);color:#fff;font-size:16px;flex:none}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--sec);padding:8px 12px;display:none;align-items:center;gap:10px;border-top:1px solid rgba(128,128,128,.2)}
+#bar img{width:40px;height:40px;border-radius:6px;object-fit:cover}
+#bar .t b{font-size:14px}
+#back{color:var(--btn);font-size:15px;padding:8px 12px;cursor:pointer;display:none}
+.msg{padding:20px 12px;color:var(--hint);text-align:center}
+</style></head><body>
+<header><input id="q" placeholder="Исполнитель или трек…" autocomplete="off"></header>
+<div id="back">← Назад</div>
+<div id="out"></div>
+<div id="bar"><img id="bi"><div class="t"><b id="bt"></b><span id="bs"></span></div><button class="play" id="bp">⏸</button></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand();}
+const $=id=>document.getElementById(id),out=$('out'),audio=new Audio();
+let state={view:'search',artist:null,queries:{}};
+out.innerHTML='<div class="msg">Введите исполнителя или название трека</div>';
+function esc(s){return (s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function api(p){return new Promise((res,rej)=>{const n='cb'+Math.random().toString(36).slice(2);const s=document.createElement('script');window[n]=d=>{res(d);try{delete window[n]}catch(e){};s.remove()};s.onerror=()=>{rej(new Error('net'));s.remove()};s.src='https://api.deezer.com/'+p+(p.indexOf('?')>=0?'&':'?')+'output=jsonp&callback='+n;document.head.appendChild(s);});}
+function fmt(s){s=s|0;return (s/60|0)+':'+String(s%60).padStart(2,'0')}
+function trackRow(t){return '<div class="row" data-id="'+t.id+'"><img class="art" src="'+(t.album&&t.album.cover_small||'')+'"><div class="t"><b>'+esc(t.title)+'</b><span>'+esc(t.artist&&t.artist.name||'')+' · '+fmt(t.duration)+'</span></div><button class="play" data-play="'+t.id+'">▶</button></div>';}
+window._tracks={};
+function renderTracks(list,title){let h='<h3>'+title+'</h3>';list.forEach(t=>{window._tracks[t.id]=t;h+=trackRow(t)});return h}
+function renderArtists(list,title){let h='<h3>'+title+'</h3>';list.forEach(a=>{h+='<div class="row" data-artist="'+a.id+'"><img class="art" src="'+(a.picture_small||'')+'"><div class="t"><b>'+esc(a.name)+'</b></div><button class="play">♪</button></div>'});return h}
+async function search(q){q=q.trim();if(!q)return;out.innerHTML='<div class="msg">Ищем…</div>';const [tr,ar]=await Promise.all([api('search/track?limit=15&q='+encodeURIComponent(q)),api('search/artist?limit=8&q='+encodeURIComponent(q))]);let h='';if(ar.data&&ar.data.length)h+=renderArtists(ar.data,'Исполнители');if(tr.data&&tr.data.length)h+=renderTracks(tr.data,'Треки');if(!h)h='<div class="msg">Ничего не найдено 😔</div>';out.innerHTML=h;}
+async function openArtist(id){out.innerHTML='<div class="msg">Загружаем…</div>';const [a,top,rel]=await Promise.all([api('artist/'+id),api('artist/'+id+'/top?limit=15'),api('artist/'+id+'/related?limit=12')]);let h='';h+=renderTracks(top.data||[],'Топ треки · '+esc(a.name));if(rel.data&&rel.data.length)h+=renderArtists(rel.data,'Похожие исполнители');out.innerHTML=h;$('back').style.display='block';}
+function playTrack(id){const t=window._tracks[id];if(!t||!t.preview)return;audio.src=t.preview;audio.play();$('bar').style.display='flex';$('bt').textContent=t.title;$('bs').textContent=(t.artist&&t.artist.name||'');$('bi').src=(t.album&&t.album.cover_small||'');$('bp').textContent='⏸';}
+audio.onended=()=>{$('bp').textContent='▶'};
+out.addEventListener('click',e=>{const p=e.target.closest('[data-play]');if(p){e.stopPropagation();playTrack(p.dataset.play);return}const r=e.target.closest('.row');if(!r)return;if(r.dataset.artist)openArtist(r.dataset.artist);else if(r.dataset.id)playTrack(r.dataset.id);});
+$('bp').onclick=()=>{if(audio.paused){audio.play();$('bp').textContent='⏸'}else{audio.pause();$('bp').textContent='▶'}};
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('q').value)});
+$('q').addEventListener('input',()=>{clearTimeout(window._tm);window._tm=setTimeout(()=>{if($('q').value.trim().length>2)search($('q').value)},600)});
+</script></body></html>
